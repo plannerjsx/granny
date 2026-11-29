@@ -4,14 +4,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GRANNY - 공포 탈출</title>
+<title>GRANNY - Horror Escape</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;overflow:hidden;background:#000;color:white;font-family:Arial,sans-serif}
+body{margin:0;overflow:hidden;background:#000;color:white;font-family:Arial}
 canvas{display:block}
-#menu{position:fixed;inset:0;background:#000e;z-index:10;display:flex;align-items:center;justify-content:center;text-align:center}
+#menu{position:fixed;inset:0;background:#050505ee;z-index:10;display:flex;align-items:center;justify-content:center;text-align:center}
 .panel{max-width:600px;padding:25px}
-h1{font-size:48px;color:#c22;text-shadow:0 0 20px red}
+h1{font-size:48px;color:#d22;text-shadow:0 0 20px red}
 button{padding:14px 35px;background:#8b1111;color:white;border:0;font-size:20px;cursor:pointer}
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:2px 2px 4px black}
 #day{position:absolute;top:15px;left:18px;font-size:20px}
@@ -19,14 +19,15 @@ button{padding:14px 35px;background:#8b1111;color:white;border:0;font-size:20px;
 #message{position:absolute;top:18%;width:100%;text-align:center;font-size:21px;color:#ffdddd}
 #hint{position:absolute;bottom:22%;width:100%;text-align:center;color:#ffe9a0;font-size:18px}
 #items{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
-.slot{width:85px;height:45px;background:#000a;border:2px solid #666;display:grid;place-items:center}
+.slot{min-width:85px;height:45px;background:#000a;border:2px solid #666;display:grid;place-items:center;padding:4px;font-size:12px}
 #noise{position:absolute;bottom:20px;left:20px;width:120px;height:8px;border:1px solid #aaa}
 #noisebar{height:100%;width:0;background:red}
 #fade{position:fixed;inset:0;background:black;opacity:0;pointer-events:none;transition:opacity 1s}
-#cross{position:absolute;top:50%;left:50%;width:5px;height:5px;background:#fff;border-radius:50%}
+#cross{position:absolute;top:50%;left:50%;width:5px;height:5px;background:white;border-radius:50%}
 </style>
 </head>
 <body>
+
 <div id="menu">
  <div class="panel">
   <h1>👵 GRANNY</h1>
@@ -41,6 +42,7 @@ button{padding:14px 35px;background:#8b1111;color:white;border:0;font-size:20px;
   <button id="start">게임 시작</button>
  </div>
 </div>
+
 <div id="hud">
  <div id="day">DAY 1 / 5</div>
  <div id="status">손전등 ON</div>
@@ -50,58 +52,72 @@ button{padding:14px 35px;background:#8b1111;color:white;border:0;font-size:20px;
  <div id="noise"><div id="noisebar"></div></div>
  <div id="cross"></div>
 </div>
+
 <div id="fade"></div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-if(!window.THREE) {
- document.getElementById('message').textContent='Three.js 로딩 실패';
+if(!window.THREE){
+ alert('Three.js 로딩 실패. 인터넷 연결을 확인하세요.');
  throw new Error('Three.js unavailable');
 }
 
 const $=id=>document.getElementById(id);
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x080808);
-scene.fog=new THREE.FogExp2(0x080808,.045);
 
-const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,80);
-const renderer=new THREE.WebGLRenderer({antialias:true});
+// 기본 설정
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x171717);
+scene.fog=new THREE.FogExp2(0x171717,.018);
+
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:true,
+ powerPreference:'high-performance'
+});
+
 renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.35;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0x555566,.45));
+scene.add(new THREE.HemisphereLight(0x9999aa,0x302018,1));
+scene.add(new THREE.AmbientLight(0xffffff,.45));
 
-const flashlight=new THREE.SpotLight(0xffe9ce,2.8,24,.48,.5,1);
+// 손전등
+const flashlight=new THREE.SpotLight(0xffe9ce,4,30,.55,.4,1);
 camera.add(flashlight);
 flashlight.position.set(0,0,0);
 flashlight.target.position.set(0,0,-1);
 camera.add(flashlight.target);
 scene.add(camera);
 
-const mat=(c)=>new THREE.MeshLambertMaterial({color:c});
-const wallMat=mat(0x45443c);
-const floorMat=mat(0x382619);
+// 재질
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+const wallMat=mat(0x55534a);
+const floorMat=mat(0x493424);
 const wood=mat(0x53331d);
-const red=mat(0x741b24);
+const colliders=[];
 
 function block(x,y,z,w,h,d,m,solid=true){
  const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
  o.position.set(x,y,z);
  scene.add(o);
- if(solid)colliders.push({x,z,w,d});
+ if(solid)colliders.push({x,z,w,d,y,h});
  return o;
 }
-const colliders=[];
+
+// 1층
 block(0,-.15,0,30,.3,24,floorMat,false);
 block(0,4,0,30,.3,24,mat(0x242323),false);
 
-// 외벽
 block(0,1.8,-12,30,3.6,.35,wallMat);
 block(0,1.8,12,30,3.6,.35,wallMat);
 block(-15,1.8,0,.35,3.6,24,wallMat);
 block(15,1.8,0,.35,3.6,24,wallMat);
 
-// 방 구분 벽과 문 공간
 block(-5,1.8,-6,.3,3.6,12,wallMat);
 block(5,1.8,6,.3,3.6,12,wallMat);
 block(0,1.8,0,10,3.6,.3,wallMat);
@@ -115,15 +131,44 @@ block(0,.8,8,4,1.6,2,wood);
 block(-11,.8,-2,2,1.6,2,wood);
 block(11,.8,1,2,1.6,2,wood);
 
-// 조명
-const lamps=[];
-for(let x=-10;x<=10;x+=10){
- for(let z=-8;z<=8;z+=8){
-  const l=new THREE.PointLight(0xffb47a,.75,11);
-  l.position.set(x,3,z);
-  scene.add(l);
-  lamps.push(l);
+// 2층
+block(10,3.05,-9,9,.3,6,floorMat,false);
+
+// 2층 벽
+block(10,4.8,-12,9,3,.25,wallMat);
+block(5.5,4.8,-9,.25,3,6,wallMat);
+block(14.5,4.8,-9,.25,3,6,wallMat);
+
+// 2층 가구
+block(8,3.9,-10,2,1.4,1.5,wood,false);
+block(12,3.8,-8,2,1.2,1.5,wood,false);
+
+// 계단
+const stairs=[];
+for(let i=0;i<8;i++){
+ const height=(i+1)*.375;
+ block(12,height/2,-1.5-i*.75,3,height,.85,wood,false);
+ stairs.push({z:-1.5-i*.75,y:height});
+}
+
+// 난간
+block(10.35,1.8,-4.2,.15,3,7,wood);
+block(13.65,1.8,-4.2,.15,3,7,wood);
+
+// 2층 조명
+const upperLight=new THREE.PointLight(0xffc58a,1,16);
+upperLight.position.set(10,5,-9);
+scene.add(upperLight);
+
+// 층 높이
+function getFloorHeight(x,z){
+ if(x>10.4&&x<13.6&&z<=-1&&z>=-7.5){
+  return Math.max(0,Math.min(3,(-z-1)/6.5*3));
  }
+ if(x>5.7&&x<14.2&&z<-7.5&&z>-12){
+  return 3;
+ }
+ return 0;
 }
 
 // 플레이어
@@ -132,23 +177,28 @@ const player={
  crouch:false,run:false,stamina:4,
  day:1,items:[],hidden:false,immune:0
 };
+
 camera.rotation.order='YXZ';
 
 // 아이템
 const objects=[];
-function item(name,x,z,color){
- const m=new THREE.Mesh(new THREE.BoxGeometry(.4,.4,.4),
- new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.25}));
- m.position.set(x,.4,z);
- scene.add(m);
- objects.push({name,x,z,mesh:m});
+
+function item(name,x,z,color,y=.4){
+ const mesh=new THREE.Mesh(
+  new THREE.BoxGeometry(.4,.4,.4),
+  new THREE.MeshStandardMaterial({
+   color,emissive:color,emissiveIntensity:.25
+  })
+ );
+ mesh.position.set(x,y,z);
+ scene.add(mesh);
+ objects.push({name,x,z,mesh});
 }
+
 item('정문 열쇠',-11,8,0xffcc22);
-item('배터리',8,-9,0x3399ff);
+item('배터리',8,-9,0x3399ff,3.5);
 item('휘발유',12,9,0xff3322);
 
-let keyFound=false;
-let doorOpen=false;
 let noise=0;
 let noisePos={x:0,z:0};
 let msgTimer=0;
@@ -160,18 +210,31 @@ function say(t){
 
 function hud(){
  $('day').textContent='DAY '+player.day+' / 5';
- $('items').innerHTML=
- player.items.map((v,i)=>'<div class="slot">'+v+'</div>').join('');
+ $('items').innerHTML='';
+ player.items.forEach(v=>{
+  const slot=document.createElement('div');
+  slot.className='slot';
+  slot.textContent=v;
+  $('items').appendChild(slot);
+ });
 }
+
 function announceNoise(x,z,value){
  noise=Math.max(noise,value);
  noisePos={x,z};
 }
 
+// 충돌
 function collision(x,z){
  const r=.35;
  if(x<-14.3||x>14.3||z<-11.3||z>11.3)return true;
+
+ const y=getFloorHeight(x,z);
+
  for(const b of colliders){
+  const verticalOverlap=y<b.y+b.h/2&&y+1.7>b.y-b.h/2;
+  if(!verticalOverlap)continue;
+
   if(x>b.x-b.w/2-r&&x<b.x+b.w/2+r&&
      z>b.z-b.d/2-r&&z<b.z+b.d/2+r)return true;
  }
@@ -179,16 +242,17 @@ function collision(x,z){
 }
 
 function movePlayer(dx,dz){
- if(!collision(player.x+dx,player.z))player.x+=dx;
- if(!collision(player.x,player.z+dz))player.z+=dz;
+ const nx=player.x+dx;
+ const nz=player.z+dz;
+ if(!collision(nx,player.z))player.x=nx;
+ if(!collision(player.x,nz))player.z=nz;
 }
 
-// 그래니 캐릭터
+// 할머니
 const granny=new THREE.Group();
 const skin=mat(0xd0b9a4);
 const dress=mat(0x74131d);
 const hair=mat(0xd5d5d5);
-const black=mat(0x090909);
 const eye=mat(0xff0000);
 
 function part(geo,m,x,y,z){
@@ -197,6 +261,7 @@ function part(geo,m,x,y,z){
  granny.add(o);
  return o;
 }
+
 part(new THREE.CylinderGeometry(.3,.55,1.2,12),dress,0,.85,0);
 part(new THREE.SphereGeometry(.25,12,12),skin,0,1.65,0);
 part(new THREE.SphereGeometry(.28,12,12),hair,0,1.86,-.03);
@@ -204,25 +269,21 @@ part(new THREE.SphereGeometry(.035,8,8),eye,-.09,1.67,.22);
 part(new THREE.SphereGeometry(.035,8,8),eye,.09,1.67,.22);
 part(new THREE.BoxGeometry(.08,.65,.1),skin,-.36,1.1,.12);
 part(new THREE.BoxGeometry(.08,.65,.1),skin,.36,1.1,.12);
+
 const legs=[];
 for(const x of [-.14,.14]){
  legs.push(part(new THREE.BoxGeometry(.13,.55,.14),skin,x,.27,0));
 }
+
 granny.position.set(11,0,-9);
 scene.add(granny);
 
-// AI 상태
+// AI
 const AI={
- state:'patrol',
- speed:1.5,
- target:null,
- last:null,
- wait:0,
- search:0,
- patrol:0,
- sees:false,
- walk:0
+ state:'patrol',speed:1.5,target:null,last:null,
+ wait:0,search:0,patrol:0,sees:false,walk:0
 };
+
 const patrol=[
  {x:11,z:-9},{x:8,z:-3},
  {x:2,z:-8},{x:-9,z:-8},
@@ -237,17 +298,17 @@ function lineOfSight(){
 
  const angle=Math.atan2(dx,dz);
  let diff=Math.atan2(
- Math.sin(angle-granny.rotation.y),
- Math.cos(angle-granny.rotation.y)
+  Math.sin(angle-granny.rotation.y),
+  Math.cos(angle-granny.rotation.y)
  );
  if(Math.abs(diff)>1.05&&d>2)return false;
 
- const origin=new THREE.Vector3(
- granny.position.x,1.6,granny.position.z);
- const target=new THREE.Vector3(player.x,1.5,player.z);
+ const origin=new THREE.Vector3(granny.position.x,1.6,granny.position.z);
+ const target=new THREE.Vector3(player.x,getFloorHeight(player.x,player.z)+1.5,player.z);
  const direction=target.clone().sub(origin).normalize();
  const ray=new THREE.Raycaster(origin,direction,0,d);
  const hits=ray.intersectObjects(scene.children,true);
+
  for(const hit of hits){
   if(hit.object===granny||granny.children.includes(hit.object))continue;
   if(hit.distance<d-.4)return false;
@@ -263,21 +324,16 @@ function grannyMove(tx,tz,speed,dt){
 
  const nx=dx/d,nz=dz/d;
  const step=Math.min(speed*dt,d);
+ const ox=granny.position.x,oz=granny.position.z;
 
- // 벽과 가구를 피해 이동
- const ox=granny.position.x;
- const oz=granny.position.z;
  const tryX=ox+nx*step;
  const tryZ=oz+nz*step;
 
  if(!collision(tryX,oz))granny.position.x=tryX;
  if(!collision(granny.position.x,tryZ))granny.position.z=tryZ;
 
- if(Math.abs(granny.position.x-ox)+
-    Math.abs(granny.position.z-oz)<.001){
-  // 막히면 좌우로 우회 시도
-  const side=[-1,1];
-  for(const s of side){
+ if(Math.abs(granny.position.x-ox)+Math.abs(granny.position.z-oz)<.001){
+  for(const s of [-1,1]){
    const sx=-nz*s*step;
    const sz=nx*s*step;
    if(!collision(ox+sx,oz+sz)){
@@ -290,19 +346,20 @@ function grannyMove(tx,tz,speed,dt){
 
  const rot=Math.atan2(nx,nz);
  let diff=Math.atan2(
- Math.sin(rot-granny.rotation.y),
- Math.cos(rot-granny.rotation.y)
+  Math.sin(rot-granny.rotation.y),
+  Math.cos(rot-granny.rotation.y)
  );
  granny.rotation.y+=diff*Math.min(1,dt*4);
+
  AI.walk+=dt*10;
  legs[0].rotation.x=Math.sin(AI.walk)*.45;
  legs[1].rotation.x=-Math.sin(AI.walk)*.45;
+
  return false;
 }
 
 function updateAI(dt){
- const gx=granny.position.x;
- const gz=granny.position.z;
+ const gx=granny.position.x,gz=granny.position.z;
  const d=Math.hypot(player.x-gx,player.z-gz);
 
  AI.sees=lineOfSight();
@@ -320,6 +377,7 @@ function updateAI(dt){
 
  if(AI.state==='chase'){
   grannyMove(player.x,player.z,AI.speed,dt);
+
  }else if(AI.state==='search'){
   if(AI.target){
    const arrived=grannyMove(AI.target.x,AI.target.z,2.5,dt);
@@ -333,16 +391,16 @@ function updateAI(dt){
   }else{
    AI.state='patrol';
   }
+
  }else if(AI.state==='investigate'){
-  if(AI.target){
-   if(grannyMove(AI.target.x,AI.target.z,2.4,dt)){
-    AI.wait+=dt;
-    if(AI.wait>3){
-     AI.state='patrol';
-     AI.target=null;
-    }
+  if(AI.target&&grannyMove(AI.target.x,AI.target.z,2.4,dt)){
+   AI.wait+=dt;
+   if(AI.wait>3){
+    AI.state='patrol';
+    AI.target=null;
    }
   }
+
  }else{
   AI.wait-=dt;
   if(AI.wait<=0){
@@ -354,7 +412,6 @@ function updateAI(dt){
   }
  }
 
- // 소리 감지
  if(noise>1&&AI.state!=='chase'){
   const nd=Math.hypot(noisePos.x-gx,noisePos.z-gz);
   if(nd<noise*1.5){
@@ -364,10 +421,11 @@ function updateAI(dt){
   }
  }
 
- if(!player.hidden&&d<.9&&AI.state==='chase'){
-  caught();
- }
+ if(!player.hidden&&d<.9&&AI.state==='chase')caught();
 }
+
+// 잡혔을 때
+let running=false;
 
 function caught(){
  if(player.immune>0)return;
@@ -388,6 +446,7 @@ function caught(){
   granny.rotation.y=0;
   AI.state='patrol';
   AI.target=null;
+  AI.wait=0;
   $('fade').style.opacity=0;
   hud();
   say('눈을 떠 보니 침실이다...');
@@ -396,23 +455,28 @@ function caught(){
 
 function gameOver(title){
  running=false;
- document.exitPointerLock();
+ if(document.pointerLockElement)document.exitPointerLock();
  $('menu').style.display='flex';
- $('menu').innerHTML=
- '<div class="panel"><h1>'+title+'</h1><button onclick="location.reload()">다시 시작</button></div>';
+ $('menu').innerHTML=`
+ <div class="panel">
+ <h1>${title}</h1>
+ <button onclick="location.reload()">다시 시작</button>
+ </div>`;
 }
 
-let running=false;
+// 상호작용
 let flashlightOn=true;
 const keys={};
 
 function interact(){
  let nearest=null,bd=2;
+
  for(const o of objects){
   if(!o.mesh.visible)continue;
   const d=Math.hypot(player.x-o.x,player.z-o.z);
   if(d<bd){bd=d;nearest=o}
  }
+
  if(nearest){
   player.items.push(nearest.name);
   nearest.mesh.visible=false;
@@ -432,77 +496,90 @@ function interact(){
   return;
  }
 
- // 숨기
  if(Math.hypot(player.x+9,player.z-5)<2){
   player.hidden=!player.hidden;
   say(player.hidden?'옷장에 숨었다.':'옷장에서 나왔다.');
   return;
  }
+
  say('사용할 수 있는 물건이 없다.');
 }
 
+// 키보드
 addEventListener('keydown',e=>{
  keys[e.code]=true;
  if(!running)return;
- if(e.code==='KeyE')interact();
- if(e.code==='KeyF'){
+
+ if(e.code==='KeyE'&&!e.repeat)interact();
+
+ if(e.code==='KeyF'&&!e.repeat){
   flashlightOn=!flashlightOn;
-  flashlight.intensity=flashlightOn?2.8:0;
+  flashlight.intensity=flashlightOn?4:0;
   $('status').textContent=flashlightOn?'손전등 ON':'손전등 OFF';
  }
 });
+
 addEventListener('keyup',e=>keys[e.code]=false);
 
+// 마우스
 let locked=false;
+
 renderer.domElement.addEventListener('click',()=>{
- if(running)renderer.domElement.requestPointerLock();
+ if(running&&!locked){
+  try{renderer.domElement.requestPointerLock();}
+  catch(e){console.log(e);}
+ }
 });
+
 document.addEventListener('pointerlockchange',()=>{
  locked=document.pointerLockElement===renderer.domElement;
 });
+
 document.addEventListener('mousemove',e=>{
  if(!locked||!running)return;
  player.yaw-=e.movementX*.002;
- player.pitch=Math.max(-1.3,Math.min(1.3,
- player.pitch-e.movementY*.002));
+ player.pitch=Math.max(-1.3,Math.min(1.3,player.pitch-e.movementY*.002));
 });
 
+// 시작
 $('start').onclick=()=>{
  running=true;
  $('menu').style.display='none';
- renderer.domElement.requestPointerLock();
  hud();
  say('집에서 탈출하라...');
+ try{renderer.domElement.requestPointerLock();}
+ catch(e){console.log(e);}
 };
 
+// 게임 루프
 let previous=performance.now();
+
 function loop(now){
  requestAnimationFrame(loop);
+
  const dt=Math.min((now-previous)/1000,.05);
  previous=now;
 
  if(running){
   const forward=(keys.KeyW?1:0)-(keys.KeyS?1:0);
   const side=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+
   player.crouch=!!keys.KeyC;
-  player.run=!!keys.ShiftLeft&&!player.crouch;
+  player.run=!!(keys.ShiftLeft||keys.ShiftRight)&&!player.crouch;
 
   if(forward||side){
    const speed=player.crouch?1.5:player.run?5:2.8;
    const len=Math.hypot(forward,side);
    const f=forward/len,s=side/len;
-   const sy=Math.sin(player.yaw);
-   const cy=Math.cos(player.yaw);
+   const sy=Math.sin(player.yaw),cy=Math.cos(player.yaw);
 
    const dx=(-sy*f+cy*s)*speed*dt;
    const dz=(-cy*f-sy*s)*speed*dt;
+
    movePlayer(dx,dz);
 
-   if(player.run){
-    announceNoise(player.x,player.z,8);
-   }else if(!player.crouch){
-    announceNoise(player.x,player.z,3);
-   }
+   if(player.run)announceNoise(player.x,player.z,8);
+   else if(!player.crouch)announceNoise(player.x,player.z,3);
   }
 
   player.immune=Math.max(0,player.immune-dt);
@@ -510,26 +587,28 @@ function loop(now){
 
   updateAI(dt);
 
+  const floorY=getFloorHeight(player.x,player.z);
+
   camera.position.set(
    player.x,
-   player.crouch?1.05:1.65,
+   floorY+(player.crouch?1.05:1.65),
    player.z
   );
+
   camera.rotation.set(player.pitch,player.yaw,0);
 
   $('noisebar').style.width=Math.min(100,noise*10)+'%';
 
-  // 상호작용 안내
   let hint='';
+
   for(const o of objects){
    if(o.mesh.visible&&Math.hypot(player.x-o.x,player.z-o.z)<2){
     hint='E - '+o.name+' 줍기';
    }
   }
-  if(Math.hypot(player.x,player.z+12)<3)
-   hint='E - 정문 열기';
-  if(Math.hypot(player.x+9,player.z-5)<2)
-   hint='E - 옷장 숨기';
+
+  if(Math.hypot(player.x,player.z+12)<3)hint='E - 정문 열기';
+  if(Math.hypot(player.x+9,player.z-5)<2)hint='E - 옷장 숨기';
 
   $('hint').textContent=hint;
 
@@ -539,6 +618,7 @@ function loop(now){
 
  renderer.render(scene,camera);
 }
+
 requestAnimationFrame(loop);
 
 addEventListener('resize',()=>{
@@ -546,6 +626,7 @@ addEventListener('resize',()=>{
  camera.updateProjectionMatrix();
  renderer.setSize(innerWidth,innerHeight);
 });
+
 hud();
 </script>
 </body>
